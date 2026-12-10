@@ -3,10 +3,9 @@ on: [push]
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/theos/theos:latest
     steps:
       - uses: actions/checkout@v4
+      - uses: Randomblock1/theos-action@v1
       - name: Compile Dylib
         run: |
           mkdir -p build_proj && cp DynamicIslandHUD.m build_proj/
