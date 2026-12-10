@@ -5,6 +5,7 @@
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *rightLabel;
 @property (nonatomic, strong) UIView *cameraLens;
+@property (nonatomic, strong) UIView *orangeDot;
 @property (nonatomic, assign) BOOL isExpanded;
 @property (nonatomic, strong) NSTimer *collapseTimer;
 @end
@@ -13,22 +14,30 @@
 
 - (instancetype)init {
     CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
-    CGFloat width = 125.0;
-    CGFloat height = 36.0;
-    self = [super initWithFrame:CGRectMake((screenWidth - width) / 2.0, 44.0, width, height)];
+    // Kích thước và tọa độ chuẩn phần cứng Dynamic Island của Apple (126 x 37.33 pt, cách mép trên 11.33 pt)
+    CGFloat width = 126.0;
+    CGFloat height = 37.33;
+    CGFloat topY = 11.33;
+    self = [super initWithFrame:CGRectMake((screenWidth - width) / 2.0, topY, width, height)];
     if (self) {
         self.backgroundColor = [UIColor blackColor];
         self.layer.cornerRadius = height / 2.0;
         self.layer.masksToBounds = YES;
         self.isExpanded = NO;
 
-        // Ống kính camera giả lập tinh tế bên phải khi ở trạng thái đen tuyền
-        self.cameraLens = [[UIView alloc] initWithFrame:CGRectMake(width - 26.0, (height - 12.0) / 2.0, 12.0, 12.0)];
+        // Ống kính camera giả lập bên phải
+        self.cameraLens = [[UIView alloc] initWithFrame:CGRectMake(width - 25.0, (height - 12.0) / 2.0, 12.0, 12.0)];
         self.cameraLens.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.16 alpha:1.0];
         self.cameraLens.layer.cornerRadius = 6.0;
         self.cameraLens.layer.borderWidth = 1.0;
         self.cameraLens.layer.borderColor = [UIColor colorWithWhite:0.15 alpha:0.6].CGColor;
         [self addSubview:self.cameraLens];
+
+        // Chấm tròn màu cam báo thu âm
+        self.orangeDot = [[UIView alloc] initWithFrame:CGRectMake(width - 37.0, (height - 5.5) / 2.0, 5.5, 5.5)];
+        self.orangeDot.backgroundColor = [UIColor systemOrangeColor];
+        self.orangeDot.layer.cornerRadius = 2.75;
+        [self addSubview:self.orangeDot];
 
         self.titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
         self.titleLabel.textColor = [UIColor whiteColor];
@@ -45,9 +54,6 @@
 
         UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleTap)];
         [self addGestureRecognizer:tap];
-
-        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
-        [self addGestureRecognizer:pan];
 
         [UIDevice currentDevice].batteryMonitoringEnabled = YES;
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(batteryChanged) name:UIDeviceBatteryStateDidChangeNotification object:nil];
@@ -87,22 +93,23 @@
     [self.collapseTimer invalidate];
     self.isExpanded = YES;
 
-    CGFloat newWidth = 250.0;
-    CGFloat newHeight = 44.0;
-    CGPoint center = self.center;
+    CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
+    CGFloat newWidth = 260.0;
+    CGFloat newHeight = 46.0;
+    CGFloat topY = 11.33;
 
     self.titleLabel.text = title;
     self.rightLabel.text = rightText;
     self.rightLabel.textColor = color;
 
     [UIView animateWithDuration:0.42 delay:0 usingSpringWithDamping:0.68 initialSpringVelocity:0.6 options:0 animations:^{
-        self.bounds = CGRectMake(0, 0, newWidth, newHeight);
-        self.center = center;
+        self.frame = CGRectMake((screenWidth - newWidth) / 2.0, topY, newWidth, newHeight);
         self.layer.cornerRadius = newHeight / 2.0;
         self.cameraLens.alpha = 0.0;
+        self.orangeDot.alpha = 0.0;
 
-        self.titleLabel.frame = CGRectMake(18.0, 0, 155.0, newHeight);
-        self.rightLabel.frame = CGRectMake(newWidth - 75.0, 0, 58.0, newHeight);
+        self.titleLabel.frame = CGRectMake(20.0, 0, 160.0, newHeight);
+        self.rightLabel.frame = CGRectMake(newWidth - 78.0, 0, 58.0, newHeight);
         self.titleLabel.alpha = 1.0;
         self.rightLabel.alpha = 1.0;
     } completion:nil];
@@ -116,35 +123,30 @@
     [self.collapseTimer invalidate];
     self.isExpanded = NO;
 
-    CGFloat width = 125.0;
-    CGFloat height = 36.0;
-    CGPoint center = self.center;
+    CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
+    CGFloat width = 126.0;
+    CGFloat height = 37.33;
+    CGFloat topY = 11.33;
 
     [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.4 options:0 animations:^{
-        self.bounds = CGRectMake(0, 0, width, height);
-        self.center = center;
+        self.frame = CGRectMake((screenWidth - width) / 2.0, topY, width, height);
         self.layer.cornerRadius = height / 2.0;
-        self.cameraLens.frame = CGRectMake(width - 26.0, (height - 12.0) / 2.0, 12.0, 12.0);
+        self.cameraLens.frame = CGRectMake(width - 25.0, (height - 12.0) / 2.0, 12.0, 12.0);
+        self.orangeDot.frame = CGRectMake(width - 37.0, (height - 5.5) / 2.0, 5.5, 5.5);
         self.cameraLens.alpha = 1.0;
+        self.orangeDot.alpha = 1.0;
         self.titleLabel.alpha = 0.0;
         self.rightLabel.alpha = 0.0;
     } completion:nil];
 }
 
-- (void)handlePan:(UIPanGestureRecognizer *)gesture {
-    CGPoint translation = [gesture translationInView:self.superview];
-    self.center = CGPointMake(self.center.x + translation.x, self.center.y + translation.y);
-    [gesture setTranslation:CGPointZero inView:self.superview];
-}
-
 - (void)orientationChanged {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
-        CGFloat screenHeight = [UIScreen mainScreen].bounds.size.height;
-        BOOL isLandscape = screenWidth > screenHeight;
-        CGFloat topY = isLandscape ? 24.0 : 62.0;
+        CGFloat width = self.isExpanded ? 260.0 : 126.0;
+        CGFloat height = self.isExpanded ? 46.0 : 37.33;
         [UIView animateWithDuration:0.3 animations:^{
-            self.center = CGPointMake(screenWidth / 2.0, topY);
+            self.frame = CGRectMake((screenWidth - width) / 2.0, 11.33, width, height);
         }];
     });
 }
