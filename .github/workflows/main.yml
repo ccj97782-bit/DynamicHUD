@@ -8,8 +8,18 @@ jobs:
       - uses: Randomblock1/theos-action@v1
       - name: Compile Dylib
         run: |
-          mkdir -p build_proj && cp DynamicIslandHUD.m build_proj/
-          printf "ARCHS = arm64\nTARGET = iphone:clang:latest:15.0\ninclude \$(THEOS)/makefiles/common.mk\nTWEAK_NAME = DynamicIslandHUD\nDynamicIslandHUD_FILES = DynamicIslandHUD.m\nDynamicIslandHUD_FRAMEWORKS = UIKit Foundation CoreGraphics MediaPlayer\ninclude \$(THEOS_MAKE_PATH)/tweak.mk\n" > build_proj/Makefile
+          mkdir -p build_proj
+          cp DynamicIslandHUD.m build_proj/
+          cat << 'EOF' > build_proj/Makefile
+          ARCHS = arm64
+          TARGET = iphone:clang:latest:15.0
+          include $(THEOS)/makefiles/common.mk
+          TWEAK_NAME = DynamicIslandHUD
+          DynamicIslandHUD_FILES = DynamicIslandHUD.m
+          DynamicIslandHUD_CFLAGS = -fobjc-arc
+          DynamicIslandHUD_FRAMEWORKS = UIKit Foundation CoreGraphics MediaPlayer
+          include $(THEOS_MAKE_PATH)/tweak.mk
+          EOF
           make -C build_proj
           cp build_proj/.theos/obj/debug/DynamicIslandHUD.dylib ./DynamicIslandHUD.dylib
       - uses: actions/upload-artifact@v4
