@@ -6,9 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compile Dylib
-        run: |
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          clang -arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics DynamicIslandHUD.m -o DynamicIslandHUD.dylib
+        run: clang -arch arm64 -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -miphoneos-version-min=15.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics DynamicIslandHUD.m -o DynamicIslandHUD.dylib
       - uses: actions/upload-artifact@v4
         with:
           name: DynamicIslandHUD
