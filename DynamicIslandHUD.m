@@ -67,7 +67,6 @@
         [UIDevice currentDevice].batteryMonitoringEnabled = YES;
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(batteryChanged) name:UIDeviceBatteryStateDidChangeNotification object:nil];
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(scheduleSync) name:UIDeviceOrientationDidChangeNotification object:nil];
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(scheduleSync) name:UIApplicationDidChangeStatusBarOrientationNotification object:nil];
     }
     return self;
 }
@@ -225,10 +224,13 @@ static void setupDynamicIsland(void) {
         [vc.view addSubview:island];
 
         hudWindow.rootViewController = vc;
-        [island syncPhysicalNotchPosition];
     });
 }
 
+static void onAppActive(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    setupDynamicIsland();
+}
+
 __attribute__((constructor)) static void initialize(void) {
-    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-        setupDynamicIsland();
+    CFNotificationCenterAddObserver(CFNotificationCenterGetLocalCenter(), NULL, onAppActive, (CFStringRef)UIApplicationDidBecomeActiveNotification, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+}
