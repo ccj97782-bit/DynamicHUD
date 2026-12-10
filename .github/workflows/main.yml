@@ -2,11 +2,19 @@ name: Build Dylib
 on: [push]
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile Dylib
-        run: clang -arch arm64 -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -miphoneos-version-min=15.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics -framework MediaPlayer DynamicIslandHUD.m -o DynamicIslandHUD.dylib
+      - name: Setup Theos & Build
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang lld fakeroot
+          git clone --recursive --depth=1 https://github.com ~/theos
+          mkdir -p ~/theos/sdks
+          curl -sL https://github.com | tar -xJ -C ~/theos/sdks
+          mkdir -p build_proj && cp DynamicIslandHUD.m build_proj/
+          printf "ARCHS = arm64\nTARGET = iphone:clang:16.5:15.0\ninclude \$(THEOS)/makefiles/common.mk\nTWEAK_NAME = DynamicIslandHUD\nDynamicIslandHUD_FILES = DynamicIslandHUD.m\nDynamicIslandHUD_FRAMEWORKS = UIKit Foundation CoreGraphics MediaPlayer\ninclude \$(THEOS_MAKE_PATH)/tweak.mk\n" > build_proj/Makefile
+          make -C build_proj THEOS=~/theos
+          cp build_proj/.theos/obj/debug/DynamicIslandHUD.dylib ./DynamicIslandHUD.dylib
       - uses: actions/upload-artifact@v4
         with:
           name: DynamicIslandHUD
