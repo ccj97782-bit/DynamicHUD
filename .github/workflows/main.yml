@@ -9,9 +9,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld fakeroot xz-utils
+          sudo apt-get update && sudo apt-get install -y clang lld fakeroot xz-utils libc++-dev
           gh repo clone theos/theos ~/theos -- --recursive --depth=1
-          mkdir -p ~/theos/sdks
+          mkdir -p ~/theos/toolchain/linux/iphone ~/theos/sdks
+          gh release download --repo sbingner/llvm-project --pattern "*linux-x86_64*.tar.xz" -D /tmp
+          tar -xJf /tmp/*linux-x86_64*.tar.xz -C ~/theos/toolchain/linux/iphone --strip-components=1
           gh release download --repo theos/sdks --pattern "iPhoneOS16.5.sdk.tar.xz" -D /tmp
           tar -xJf /tmp/iPhoneOS16.5.sdk.tar.xz -C ~/theos/sdks
           mkdir -p build_proj && cp DynamicIslandHUD.m build_proj/
