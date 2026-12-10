@@ -1,18 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-@interface FixedPortraitViewController : UIViewController
-@end
-
-@implementation FixedPortraitViewController
-- (BOOL)shouldAutorotate {
-    return NO;
-}
-- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
-    return UIInterfaceOrientationMaskPortrait;
-}
-@end
-
 @interface PassthroughWindow : UIWindow
 @end
 
@@ -81,8 +69,42 @@
 
         [UIDevice currentDevice].batteryMonitoringEnabled = YES;
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(batteryChanged) name:UIDeviceBatteryStateDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(syncPhysicalNotchPosition) name:UIDeviceOrientationDidChangeNotification object:nil];
     }
     return self;
+}
+
+- (void)syncPhysicalNotchPosition {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIInterfaceOrientation orientation = UIInterfaceOrientationPortrait;
+        if (self.window.windowScene) {
+            orientation = self.window.windowScene.interfaceOrientation;
+        }
+        CGFloat screenW = [UIScreen mainScreen].bounds.size.width;
+        CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
+        CGFloat width = self.isExpanded ? 260.0 : 126.0;
+        CGFloat height = self.isExpanded ? 46.0 : 37.33;
+        CGFloat notchOffset = 11.33 + height / 2.0;
+
+        self.transform = CGAffineTransformIdentity;
+        self.bounds = CGRectMake(0, 0, width, height);
+
+        if (orientation == UIInterfaceOrientationLandscapeLeft) {
+            // Tai thỏ nằm ở cạnh phải màn hình
+            self.transform = CGAffineTransformMakeRotation(M_PI_2);
+            self.center = CGPointMake(screenW - notchOffset, screenH / 2.0);
+        } else if (orientation == UIInterfaceOrientationLandscapeRight) {
+            // Tai thỏ nằm ở cạnh trái màn hình
+            self.transform = CGAffineTransformMakeRotation(-M_PI_2);
+            self.center = CGPointMake(notchOffset, screenH / 2.0);
+        } else if (orientation == UIInterfaceOrientationPortraitUpsideDown) {
+            self.transform = CGAffineTransformMakeRotation(M_PI);
+            self.center = CGPointMake(screenW / 2.0, screenH - notchOffset);
+        } else {
+            // Màn hình dọc chuẩn
+            self.center = CGPointMake(screenW / 2.0, notchOffset);
+        }
+    });
 }
 
 - (void)batteryChanged {
@@ -116,17 +138,15 @@
     [self.collapseTimer invalidate];
     self.isExpanded = YES;
 
-    CGFloat portraitWidth = MIN([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
     CGFloat newWidth = 260.0;
     CGFloat newHeight = 46.0;
-    CGFloat topY = 11.33;
 
     self.titleLabel.text = title;
     self.rightLabel.text = rightText;
     self.rightLabel.textColor = color;
 
     [UIView animateWithDuration:0.42 delay:0 usingSpringWithDamping:0.68 initialSpringVelocity:0.6 options:0 animations:^{
-        self.frame = CGRectMake((portraitWidth - newWidth) / 2.0, topY, newWidth, newHeight);
+        self.bounds = CGRectMake(0, 0, newWidth, newHeight);
         self.layer.cornerRadius = newHeight / 2.0;
         self.cameraLens.alpha = 0.0;
         self.orangeDot.alpha = 0.0;
@@ -135,6 +155,7 @@
         self.rightLabel.frame = CGRectMake(newWidth - 78.0, 0, 58.0, newHeight);
         self.titleLabel.alpha = 1.0;
         self.rightLabel.alpha = 1.0;
+        [self syncPhysicalNotchPosition];
     } completion:nil];
 
     if (delay > 0) {
@@ -146,13 +167,11 @@
     [self.collapseTimer invalidate];
     self.isExpanded = NO;
 
-    CGFloat portraitWidth = MIN([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
     CGFloat width = 126.0;
     CGFloat height = 37.33;
-    CGFloat topY = 11.33;
 
     [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.4 options:0 animations:^{
-        self.frame = CGRectMake((portraitWidth - width) / 2.0, topY, width, height);
+        self.bounds = CGRectMake(0, 0, width, height);
         self.layer.cornerRadius = height / 2.0;
         self.cameraLens.frame = CGRectMake(width - 25.0, (height - 12.0) / 2.0, 12.0, 12.0);
         self.orangeDot.frame = CGRectMake(width - 37.0, (height - 5.5) / 2.0, 5.5, 5.5);
@@ -160,6 +179,7 @@
         self.orangeDot.alpha = 1.0;
         self.titleLabel.alpha = 0.0;
         self.rightLabel.alpha = 0.0;
+        [self syncPhysicalNotchPosition];
     } completion:nil];
 }
 
@@ -170,10 +190,6 @@ static PassthroughWindow *hudWindow = nil;
 static void setupDynamicIsland(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (hudWindow) return;
-        CGFloat portraitWidth = MIN([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
-        CGFloat portraitHeight = MAX([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
-        CGRect fixedBounds = CGRectMake(0, 0, portraitWidth, portraitHeight);
-
         UIWindowScene *activeScene = nil;
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
             if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
@@ -183,20 +199,21 @@ static void setupDynamicIsland(void) {
         }
         if (activeScene) {
             hudWindow = [[PassthroughWindow alloc] initWithWindowScene:activeScene];
-            hudWindow.frame = fixedBounds;
         } else {
-            hudWindow = [[PassthroughWindow alloc] initWithFrame:fixedBounds];
+            hudWindow = [[PassthroughWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
         }
-        hudWindow.windowLevel = UIWindowLevelStatusBar + 1;
+        // Đặt thấp hơn StatusBar để không can thiệp vào thanh trạng thái và thanh vuốt Home của iOS
+        hudWindow.windowLevel = UIWindowLevelAlert - 1;
         hudWindow.backgroundColor = [UIColor clearColor];
         hudWindow.hidden = NO;
 
-        FixedPortraitViewController *vc = [[FixedPortraitViewController alloc] init];
+        UIViewController *vc = [[UIViewController alloc] init];
         vc.view.backgroundColor = [UIColor clearColor];
         RealDynamicIsland *island = [[RealDynamicIsland alloc] init];
         [vc.view addSubview:island];
 
         hudWindow.rootViewController = vc;
+        [island syncPhysicalNotchPosition];
     });
 }
 
