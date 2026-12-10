@@ -3,22 +3,15 @@ on: [push]
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/theos/theos:latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Theos & Build
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Compile Dylib
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld fakeroot xz-utils libc++-dev
-          gh repo clone theos/theos ~/theos -- --recursive --depth=1
-          mkdir -p ~/theos/toolchain/linux/iphone ~/theos/sdks
-          gh release download --repo sbingner/llvm-project --pattern "*linux-x86_64*.tar.xz" -D /tmp
-          tar -xJf /tmp/*linux-x86_64*.tar.xz -C ~/theos/toolchain/linux/iphone --strip-components=1
-          gh release download --repo theos/sdks --pattern "iPhoneOS16.5.sdk.tar.xz" -D /tmp
-          tar -xJf /tmp/iPhoneOS16.5.sdk.tar.xz -C ~/theos/sdks
           mkdir -p build_proj && cp DynamicIslandHUD.m build_proj/
-          printf "ARCHS = arm64\nTARGET = iphone:clang:16.5:15.0\ninclude \$(THEOS)/makefiles/common.mk\nTWEAK_NAME = DynamicIslandHUD\nDynamicIslandHUD_FILES = DynamicIslandHUD.m\nDynamicIslandHUD_FRAMEWORKS = UIKit Foundation CoreGraphics MediaPlayer\ninclude \$(THEOS_MAKE_PATH)/tweak.mk\n" > build_proj/Makefile
-          make -C build_proj THEOS=~/theos
+          printf "ARCHS = arm64\nTARGET = iphone:clang:latest:15.0\ninclude \$(THEOS)/makefiles/common.mk\nTWEAK_NAME = DynamicIslandHUD\nDynamicIslandHUD_FILES = DynamicIslandHUD.m\nDynamicIslandHUD_FRAMEWORKS = UIKit Foundation CoreGraphics MediaPlayer\ninclude \$(THEOS_MAKE_PATH)/tweak.mk\n" > build_proj/Makefile
+          make -C build_proj
           cp build_proj/.theos/obj/debug/DynamicIslandHUD.dylib ./DynamicIslandHUD.dylib
       - uses: actions/upload-artifact@v4
         with:
