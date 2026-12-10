@@ -1,13 +1,24 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 
+@interface FixedPortraitViewController : UIViewController
+@end
+
+@implementation FixedPortraitViewController
+- (BOOL)shouldAutorotate {
+    return NO;
+}
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskPortrait;
+}
+@end
+
 @interface PassthroughWindow : UIWindow
 @end
 
 @implementation PassthroughWindow
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hitView = [super hitTest:point withEvent:event];
-    // Nếu chạm vào vùng trống ngoài viên thuốc, trả về nil để thao tác xuyên thẳng xuống app bên dưới
     if (hitView == self || hitView == self.rootViewController.view) {
         return nil;
     }
@@ -27,11 +38,11 @@
 @implementation RealDynamicIsland
 
 - (instancetype)init {
-    CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
+    CGFloat portraitWidth = MIN([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
     CGFloat width = 126.0;
     CGFloat height = 37.33;
     CGFloat topY = 11.33;
-    self = [super initWithFrame:CGRectMake((screenWidth - width) / 2.0, topY, width, height)];
+    self = [super initWithFrame:CGRectMake((portraitWidth - width) / 2.0, topY, width, height)];
     if (self) {
         self.backgroundColor = [UIColor blackColor];
         self.layer.cornerRadius = height / 2.0;
@@ -70,7 +81,6 @@
 
         [UIDevice currentDevice].batteryMonitoringEnabled = YES;
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(batteryChanged) name:UIDeviceBatteryStateDidChangeNotification object:nil];
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(orientationChanged) name:UIDeviceOrientationDidChangeNotification object:nil];
     }
     return self;
 }
@@ -106,7 +116,7 @@
     [self.collapseTimer invalidate];
     self.isExpanded = YES;
 
-    CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
+    CGFloat portraitWidth = MIN([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
     CGFloat newWidth = 260.0;
     CGFloat newHeight = 46.0;
     CGFloat topY = 11.33;
@@ -116,7 +126,7 @@
     self.rightLabel.textColor = color;
 
     [UIView animateWithDuration:0.42 delay:0 usingSpringWithDamping:0.68 initialSpringVelocity:0.6 options:0 animations:^{
-        self.frame = CGRectMake((screenWidth - newWidth) / 2.0, topY, newWidth, newHeight);
+        self.frame = CGRectMake((portraitWidth - newWidth) / 2.0, topY, newWidth, newHeight);
         self.layer.cornerRadius = newHeight / 2.0;
         self.cameraLens.alpha = 0.0;
         self.orangeDot.alpha = 0.0;
@@ -136,13 +146,13 @@
     [self.collapseTimer invalidate];
     self.isExpanded = NO;
 
-    CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
+    CGFloat portraitWidth = MIN([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
     CGFloat width = 126.0;
     CGFloat height = 37.33;
     CGFloat topY = 11.33;
 
     [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.4 options:0 animations:^{
-        self.frame = CGRectMake((screenWidth - width) / 2.0, topY, width, height);
+        self.frame = CGRectMake((portraitWidth - width) / 2.0, topY, width, height);
         self.layer.cornerRadius = height / 2.0;
         self.cameraLens.frame = CGRectMake(width - 25.0, (height - 12.0) / 2.0, 12.0, 12.0);
         self.orangeDot.frame = CGRectMake(width - 37.0, (height - 5.5) / 2.0, 5.5, 5.5);
@@ -153,17 +163,6 @@
     } completion:nil];
 }
 
-- (void)orientationChanged {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
-        CGFloat width = self.isExpanded ? 260.0 : 126.0;
-        CGFloat height = self.isExpanded ? 46.0 : 37.33;
-        [UIView animateWithDuration:0.3 animations:^{
-            self.frame = CGRectMake((screenWidth - width) / 2.0, 11.33, width, height);
-        }];
-    });
-}
-
 @end
 
 static PassthroughWindow *hudWindow = nil;
@@ -171,6 +170,10 @@ static PassthroughWindow *hudWindow = nil;
 static void setupDynamicIsland(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (hudWindow) return;
+        CGFloat portraitWidth = MIN([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
+        CGFloat portraitHeight = MAX([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
+        CGRect fixedBounds = CGRectMake(0, 0, portraitWidth, portraitHeight);
+
         UIWindowScene *activeScene = nil;
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
             if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
@@ -180,14 +183,15 @@ static void setupDynamicIsland(void) {
         }
         if (activeScene) {
             hudWindow = [[PassthroughWindow alloc] initWithWindowScene:activeScene];
+            hudWindow.frame = fixedBounds;
         } else {
-            hudWindow = [[PassthroughWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+            hudWindow = [[PassthroughWindow alloc] initWithFrame:fixedBounds];
         }
         hudWindow.windowLevel = UIWindowLevelStatusBar + 1;
         hudWindow.backgroundColor = [UIColor clearColor];
         hudWindow.hidden = NO;
 
-        UIViewController *vc = [[UIViewController alloc] init];
+        FixedPortraitViewController *vc = [[FixedPortraitViewController alloc] init];
         vc.view.backgroundColor = [UIColor clearColor];
         RealDynamicIsland *island = [[RealDynamicIsland alloc] init];
         [vc.view addSubview:island];
