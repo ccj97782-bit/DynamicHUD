@@ -7,7 +7,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup Theos & Build
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld fakeroot
+          sudo apt-get update && sudo apt-get install -y clang lld fakeroot xz-utils
           git clone --recursive --depth=1 https://github.com ~/theos
           mkdir -p ~/theos/sdks
           curl -sL https://github.com | tar -xJ -C ~/theos/sdks
