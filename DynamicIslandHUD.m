@@ -1,6 +1,20 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 
+@interface PassthroughWindow : UIWindow
+@end
+
+@implementation PassthroughWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hitView = [super hitTest:point withEvent:event];
+    // Nếu chạm vào vùng trống ngoài viên thuốc, trả về nil để thao tác xuyên thẳng xuống app bên dưới
+    if (hitView == self || hitView == self.rootViewController.view) {
+        return nil;
+    }
+    return hitView;
+}
+@end
+
 @interface RealDynamicIsland : UIView
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *rightLabel;
@@ -14,7 +28,6 @@
 
 - (instancetype)init {
     CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
-    // Kích thước và tọa độ chuẩn phần cứng Dynamic Island của Apple (126 x 37.33 pt, cách mép trên 11.33 pt)
     CGFloat width = 126.0;
     CGFloat height = 37.33;
     CGFloat topY = 11.33;
@@ -153,7 +166,7 @@
 
 @end
 
-static UIWindow *hudWindow = nil;
+static PassthroughWindow *hudWindow = nil;
 
 static void setupDynamicIsland(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -166,13 +179,13 @@ static void setupDynamicIsland(void) {
             }
         }
         if (activeScene) {
-            hudWindow = [[UIWindow alloc] initWithWindowScene:activeScene];
+            hudWindow = [[PassthroughWindow alloc] initWithWindowScene:activeScene];
         } else {
-            hudWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+            hudWindow = [[PassthroughWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
         }
-        hudWindow.windowLevel = UIWindowLevelAlert + 100;
+        hudWindow.windowLevel = UIWindowLevelStatusBar + 1;
         hudWindow.backgroundColor = [UIColor clearColor];
-        hudWindow.userInteractionEnabled = YES;
+        hudWindow.hidden = NO;
 
         UIViewController *vc = [[UIViewController alloc] init];
         vc.view.backgroundColor = [UIColor clearColor];
@@ -180,7 +193,6 @@ static void setupDynamicIsland(void) {
         [vc.view addSubview:island];
 
         hudWindow.rootViewController = vc;
-        [hudWindow makeKeyAndVisible];
     });
 }
 
