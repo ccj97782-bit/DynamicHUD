@@ -2,13 +2,13 @@ name: Build Dylib
 on: [push]
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - name: Compile Dylib
         run: |
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          clang -arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -dynamiclib -framework UIKit -framework Foundation DynamicIslandHUD.m -o DynamicIslandHUD.dylib
+          clang -arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation DynamicIslandHUD.m -o DynamicIslandHUD.dylib
       - uses: actions/upload-artifact@v4
         with:
           name: DynamicIslandHUD
