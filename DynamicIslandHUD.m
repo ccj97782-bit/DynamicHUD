@@ -26,18 +26,16 @@
 @implementation RealDynamicIsland
 
 - (instancetype)init {
-    CGFloat portraitWidth = MIN([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height);
-    CGFloat width = 126.0;
-    CGFloat height = 37.33;
-    CGFloat topY = 11.33;
-    self = [super initWithFrame:CGRectMake((portraitWidth - width) / 2.0, topY, width, height)];
+    self = [super initWithFrame:CGRectMake(0, 0, 126.0, 37.33)];
     if (self) {
         self.backgroundColor = [UIColor blackColor];
-        self.layer.cornerRadius = height / 2.0;
+        self.layer.cornerRadius = 37.33 / 2.0;
         self.layer.masksToBounds = YES;
         self.isExpanded = NO;
 
-        // Ống kính camera giả lập bên phải
+        CGFloat width = 126.0;
+        CGFloat height = 37.33;
+
         self.cameraLens = [[UIView alloc] initWithFrame:CGRectMake(width - 25.0, (height - 12.0) / 2.0, 12.0, 12.0)];
         self.cameraLens.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.16 alpha:1.0];
         self.cameraLens.layer.cornerRadius = 6.0;
@@ -45,7 +43,6 @@
         self.cameraLens.layer.borderColor = [UIColor colorWithWhite:0.15 alpha:0.6].CGColor;
         [self addSubview:self.cameraLens];
 
-        // Chấm tròn màu cam báo thu âm
         self.orangeDot = [[UIView alloc] initWithFrame:CGRectMake(width - 37.0, (height - 5.5) / 2.0, 5.5, 5.5)];
         self.orangeDot.backgroundColor = [UIColor systemOrangeColor];
         self.orangeDot.layer.cornerRadius = 2.75;
@@ -69,42 +66,58 @@
 
         [UIDevice currentDevice].batteryMonitoringEnabled = YES;
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(batteryChanged) name:UIDeviceBatteryStateDidChangeNotification object:nil];
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(syncPhysicalNotchPosition) name:UIDeviceOrientationDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(scheduleSync) name:UIDeviceOrientationDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(scheduleSync) name:UIApplicationDidChangeStatusBarOrientationNotification object:nil];
     }
     return self;
 }
 
-- (void)syncPhysicalNotchPosition {
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [self syncPhysicalNotchPosition];
+    [self scheduleSync];
+}
+
+- (void)scheduleSync {
+    [self syncPhysicalNotchPosition];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        UIInterfaceOrientation orientation = UIInterfaceOrientationPortrait;
-        if (self.window.windowScene) {
-            orientation = self.window.windowScene.interfaceOrientation;
-        }
-        CGFloat screenW = [UIScreen mainScreen].bounds.size.width;
-        CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
-        CGFloat width = self.isExpanded ? 260.0 : 126.0;
-        CGFloat height = self.isExpanded ? 46.0 : 37.33;
-        CGFloat notchOffset = 11.33 + height / 2.0;
-
-        self.transform = CGAffineTransformIdentity;
-        self.bounds = CGRectMake(0, 0, width, height);
-
-        if (orientation == UIInterfaceOrientationLandscapeLeft) {
-            // Tai thỏ nằm ở cạnh phải màn hình
-            self.transform = CGAffineTransformMakeRotation(M_PI_2);
-            self.center = CGPointMake(screenW - notchOffset, screenH / 2.0);
-        } else if (orientation == UIInterfaceOrientationLandscapeRight) {
-            // Tai thỏ nằm ở cạnh trái màn hình
-            self.transform = CGAffineTransformMakeRotation(-M_PI_2);
-            self.center = CGPointMake(notchOffset, screenH / 2.0);
-        } else if (orientation == UIInterfaceOrientationPortraitUpsideDown) {
-            self.transform = CGAffineTransformMakeRotation(M_PI);
-            self.center = CGPointMake(screenW / 2.0, screenH - notchOffset);
-        } else {
-            // Màn hình dọc chuẩn
-            self.center = CGPointMake(screenW / 2.0, notchOffset);
-        }
+        [self syncPhysicalNotchPosition];
     });
+}
+
+- (void)syncPhysicalNotchPosition {
+    if (!self.window) return;
+    UIWindowScene *scene = self.window.windowScene;
+    UIInterfaceOrientation orientation = scene ? scene.interfaceOrientation : UIInterfaceOrientationPortrait;
+
+    self.window.frame = [UIScreen mainScreen].bounds;
+    CGFloat screenW = self.window.bounds.size.width;
+    CGFloat screenH = self.window.bounds.size.height;
+
+    if (screenW > screenH && (orientation == UIInterfaceOrientationPortrait || orientation == UIInterfaceOrientationPortraitUpsideDown)) {
+        UIDeviceOrientation devOri = [UIDevice currentDevice].orientation;
+        orientation = (devOri == UIDeviceOrientationLandscapeRight) ? UIInterfaceOrientationLandscapeLeft : UIInterfaceOrientationLandscapeRight;
+    }
+
+    CGFloat width = self.isExpanded ? 260.0 : 126.0;
+    CGFloat height = self.isExpanded ? 46.0 : 37.33;
+    CGFloat notchOffset = 11.33 + height / 2.0;
+
+    self.transform = CGAffineTransformIdentity;
+    self.bounds = CGRectMake(0, 0, width, height);
+
+    if (orientation == UIInterfaceOrientationLandscapeLeft) {
+        self.transform = CGAffineTransformMakeRotation(M_PI_2);
+        self.center = CGPointMake(screenW - notchOffset, screenH / 2.0);
+    } else if (orientation == UIInterfaceOrientationLandscapeRight) {
+        self.transform = CGAffineTransformMakeRotation(-M_PI_2);
+        self.center = CGPointMake(notchOffset, screenH / 2.0);
+    } else if (orientation == UIInterfaceOrientationPortraitUpsideDown) {
+        self.transform = CGAffineTransformMakeRotation(M_PI);
+        self.center = CGPointMake(screenW / 2.0, screenH - notchOffset);
+    } else {
+        self.center = CGPointMake(screenW / 2.0, notchOffset);
+    }
 }
 
 - (void)batteryChanged {
@@ -202,7 +215,6 @@ static void setupDynamicIsland(void) {
         } else {
             hudWindow = [[PassthroughWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
         }
-        // Đặt thấp hơn StatusBar để không can thiệp vào thanh trạng thái và thanh vuốt Home của iOS
         hudWindow.windowLevel = UIWindowLevelAlert - 1;
         hudWindow.backgroundColor = [UIColor clearColor];
         hudWindow.hidden = NO;
@@ -220,5 +232,3 @@ static void setupDynamicIsland(void) {
 __attribute__((constructor)) static void initialize(void) {
     [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         setupDynamicIsland();
-    }];
-}
