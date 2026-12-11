@@ -17,8 +17,7 @@
 @interface RealDynamicIsland : UIView
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *rightLabel;
-@property (nonatomic, strong) UIView *cameraLens;
-@property (nonatomic, strong) UIView *orangeDot;
+@property (nonatomic, strong) UIImageView *hotspotIcon;
 @property (nonatomic, assign) BOOL isExpanded;
 @property (nonatomic, strong) NSTimer *collapseTimer;
 @end
@@ -26,27 +25,25 @@
 @implementation RealDynamicIsland
 
 - (instancetype)init {
-    self = [super initWithFrame:CGRectMake(0, 0, 126.0, 37.33)];
+    CGFloat width = 156.0;
+    CGFloat height = 37.33;
+    self = [super initWithFrame:CGRectMake(0, 0, width, height)];
     if (self) {
         self.backgroundColor = [UIColor blackColor];
-        self.layer.cornerRadius = 37.33 / 2.0;
+        self.layer.cornerRadius = height / 2.0;
         self.layer.masksToBounds = YES;
         self.isExpanded = NO;
 
-        CGFloat width = 126.0;
-        CGFloat height = 37.33;
-
-        self.cameraLens = [[UIView alloc] initWithFrame:CGRectMake(width - 25.0, (height - 12.0) / 2.0, 12.0, 12.0)];
-        self.cameraLens.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.16 alpha:1.0];
-        self.cameraLens.layer.cornerRadius = 6.0;
-        self.cameraLens.layer.borderWidth = 1.0;
-        self.cameraLens.layer.borderColor = [UIColor colorWithWhite:0.15 alpha:0.6].CGColor;
-        [self addSubview:self.cameraLens];
-
-        self.orangeDot = [[UIView alloc] initWithFrame:CGRectMake(width - 37.0, (height - 5.5) / 2.0, 5.5, 5.5)];
-        self.orangeDot.backgroundColor = [UIColor systemOrangeColor];
-        self.orangeDot.layer.cornerRadius = 2.75;
-        [self addSubview:self.orangeDot];
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:15.0 weight:UIImageSymbolWeightBold];
+        UIImage *linkImg = [UIImage systemImageNamed:@"personalhotspot" withConfiguration:config];
+        if (!linkImg) {
+            linkImg = [UIImage systemImageNamed:@"link" withConfiguration:config];
+        }
+        self.hotspotIcon = [[UIImageView alloc] initWithImage:linkImg];
+        self.hotspotIcon.tintColor = [UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0];
+        self.hotspotIcon.contentMode = UIViewContentModeScaleAspectFit;
+        self.hotspotIcon.frame = CGRectMake(13.0, (height - 20.0) / 2.0, 22.0, 20.0);
+        [self addSubview:self.hotspotIcon];
 
         self.titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
         self.titleLabel.textColor = [UIColor whiteColor];
@@ -98,7 +95,7 @@
         orientation = (devOri == UIDeviceOrientationLandscapeRight) ? UIInterfaceOrientationLandscapeLeft : UIInterfaceOrientationLandscapeRight;
     }
 
-    CGFloat width = self.isExpanded ? 260.0 : 126.0;
+    CGFloat width = self.isExpanded ? 260.0 : 156.0;
     CGFloat height = self.isExpanded ? 46.0 : 37.33;
     CGFloat notchOffset = 11.33 + height / 2.0;
 
@@ -160,8 +157,7 @@
     [UIView animateWithDuration:0.42 delay:0 usingSpringWithDamping:0.68 initialSpringVelocity:0.6 options:0 animations:^{
         self.bounds = CGRectMake(0, 0, newWidth, newHeight);
         self.layer.cornerRadius = newHeight / 2.0;
-        self.cameraLens.alpha = 0.0;
-        self.orangeDot.alpha = 0.0;
+        self.hotspotIcon.alpha = 0.0;
 
         self.titleLabel.frame = CGRectMake(20.0, 0, 160.0, newHeight);
         self.rightLabel.frame = CGRectMake(newWidth - 78.0, 0, 58.0, newHeight);
@@ -179,16 +175,14 @@
     [self.collapseTimer invalidate];
     self.isExpanded = NO;
 
-    CGFloat width = 126.0;
+    CGFloat width = 156.0;
     CGFloat height = 37.33;
 
     [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.4 options:0 animations:^{
         self.bounds = CGRectMake(0, 0, width, height);
         self.layer.cornerRadius = height / 2.0;
-        self.cameraLens.frame = CGRectMake(width - 25.0, (height - 12.0) / 2.0, 12.0, 12.0);
-        self.orangeDot.frame = CGRectMake(width - 37.0, (height - 5.5) / 2.0, 5.5, 5.5);
-        self.cameraLens.alpha = 1.0;
-        self.orangeDot.alpha = 1.0;
+        self.hotspotIcon.frame = CGRectMake(13.0, (height - 20.0) / 2.0, 22.0, 20.0);
+        self.hotspotIcon.alpha = 1.0;
         self.titleLabel.alpha = 0.0;
         self.rightLabel.alpha = 0.0;
         [self syncPhysicalNotchPosition];
