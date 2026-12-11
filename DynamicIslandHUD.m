@@ -1,6 +1,33 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 
+@interface HUDVC : UIViewController
+@end
+
+@implementation HUDVC
+// Lấy đúng quyền xoay của app/game đang chạy bên dưới, không tự ý làm xoay thanh trạng thái (giờ, wifi, pin)
+- (UIViewController *)mainAppVC {
+    for (UIWindowScene *sc in [UIApplication sharedApplication].connectedScenes) {
+        if ([sc isKindOfClass:[UIWindowScene class]]) {
+            for (UIWindow *w in sc.windows) {
+                if (![w isKindOfClass:NSClassFromString(@"HUDWin")] && w.rootViewController) {
+                    return w.rootViewController;
+                }
+            }
+        }
+    }
+    return nil;
+}
+- (BOOL)shouldAutorotate {
+    UIViewController *vc = [self mainAppVC];
+    return vc ? [vc shouldAutorotate] : NO;
+}
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    UIViewController *vc = [self mainAppVC];
+    return vc ? [vc supportedInterfaceOrientations] : UIInterfaceOrientationMaskPortrait;
+}
+@end
+
 @interface IslandHUD : UIView
 @property (nonatomic, strong) UILabel *lbl1, *lbl2;
 @property (nonatomic, strong) UIView *dot;
@@ -45,7 +72,7 @@ static HUDWin *win = nil;
         win.windowLevel = UIWindowLevelAlert - 1;
         win.backgroundColor = [UIColor clearColor];
         win.hidden = NO;
-        UIViewController *vc = [[UIViewController alloc] init];
+        HUDVC *vc = [[HUDVC alloc] init];
         vc.view.backgroundColor = [UIColor clearColor];
         IslandHUD *hud = [[IslandHUD alloc] init];
         win.hud = hud;
@@ -92,7 +119,6 @@ static HUDWin *win = nil;
     CGFloat h = self.window.bounds.size.height;
     UIInterfaceOrientation o = self.window.windowScene ? self.window.windowScene.interfaceOrientation : UIInterfaceOrientationPortrait;
 
-    // Đảm bảo khớp tuyệt đối với tỷ lệ khung màn hình hiện tại dù app xoay tự do
     if (w > h && (o == UIInterfaceOrientationPortrait || o == UIInterfaceOrientationPortraitUpsideDown)) {
         o = UIInterfaceOrientationLandscapeRight;
     } else if (h > w && (o == UIInterfaceOrientationLandscapeLeft || o == UIInterfaceOrientationLandscapeRight)) {
@@ -154,4 +180,3 @@ static HUDWin *win = nil;
     } completion:nil];
 }
 @end
-
