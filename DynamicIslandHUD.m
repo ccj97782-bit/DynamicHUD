@@ -1,18 +1,5 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
-#import <objc/runtime.h>
-
-static UIEdgeInsets (*orig_safeArea)(id, SEL);
-static UIEdgeInsets hook_safeArea(UIViewController *self, SEL _cmd) {
-    UIEdgeInsets s = orig_safeArea(self, _cmd);
-    if (self.view.window && ![NSStringFromClass([self.view.window class]) isEqualToString:@"HUDWin"]) {
-        if (self.view.bounds.size.width > self.view.bounds.size.height) {
-            if (s.left < 14.0) s.left = 14.0;
-            if (s.right < 14.0) s.right = 14.0;
-        } else if (s.top < 12.0) s.top = 12.0;
-    }
-    return s;
-}
 
 @interface HUDWin : UIWindow
 @end
@@ -25,7 +12,7 @@ static UIEdgeInsets hook_safeArea(UIViewController *self, SEL _cmd) {
 
 @interface IslandHUD : UIView
 @property (nonatomic, strong) UILabel *lbl1, *lbl2;
-@property (nonatomic, strong) UIImageView *icon;
+@property (nonatomic, strong) UIView *dot;
 @property (nonatomic, assign) BOOL open;
 @property (nonatomic, strong) NSTimer *tmr;
 @end
@@ -36,11 +23,6 @@ static HUDWin *win = nil;
 + (void)load {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        Method m = class_getInstanceMethod([UIViewController class], @selector(additionalSafeAreaInsets));
-        if (m) {
-            orig_safeArea = (UIEdgeInsets (*)(id, SEL))method_getImplementation(m);
-            method_setImplementation(m, (IMP)hook_safeArea);
-        }
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(boot) name:UIApplicationDidBecomeActiveNotification object:nil];
     });
 }
@@ -64,24 +46,16 @@ static HUDWin *win = nil;
 }
 
 - (instancetype)init {
-    if (self = [super initWithFrame:CGRectMake(0, 0, 168.0, 32.0)]) {
+    if (self = [super initWithFrame:CGRectMake(0, 0, 126.0, 34.0)]) {
         self.backgroundColor = [UIColor blackColor];
-        self.layer.cornerRadius = 16.0;
-        UIColor *g = [UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0];
-        self.layer.borderWidth = 0.85;
-        self.layer.borderColor = [g colorWithAlphaComponent:0.65].CGColor;
-        self.layer.shadowColor = g.CGColor;
-        self.layer.shadowOffset = CGSizeZero;
-        self.layer.shadowRadius = 4.5;
-        self.layer.shadowOpacity = 0.55;
+        self.layer.cornerRadius = 17.0;
+        self.layer.masksToBounds = YES;
 
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:14.0 weight:UIImageSymbolWeightBold];
-        UIImage *img = [UIImage systemImageNamed:@"personalhotspot" withConfiguration:cfg] ?: [UIImage systemImageNamed:@"link" withConfiguration:cfg];
-        self.icon = [[UIImageView alloc] initWithImage:img];
-        self.icon.tintColor = g;
-        self.icon.contentMode = UIViewContentModeScaleAspectFit;
-        self.icon.frame = CGRectMake(12.0, 7.0, 20.0, 18.0);
-        [self addSubview:self.icon];
+        // Chấm tròn màu cam nhỏ nằm lệch về cạnh phải (khi xoay ngang sẽ nằm phía trên như trong ảnh Free Fire)
+        self.dot = [[UIView alloc] initWithFrame:CGRectMake(92.0, 14.5, 5.0, 5.0)];
+        self.dot.backgroundColor = [UIColor systemOrangeColor];
+        self.dot.layer.cornerRadius = 2.5;
+        [self addSubview:self.dot];
 
         self.lbl1 = [[UILabel alloc] init];
         self.lbl1.textColor = [UIColor whiteColor];
@@ -90,7 +64,7 @@ static HUDWin *win = nil;
         [self addSubview:self.lbl1];
 
         self.lbl2 = [[UILabel alloc] init];
-        self.lbl2.textColor = g;
+        self.lbl2.textColor = [UIColor systemGreenColor];
         self.lbl2.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
         self.lbl2.textAlignment = NSTextAlignmentRight;
         self.lbl2.alpha = 0;
@@ -118,7 +92,7 @@ static HUDWin *win = nil;
     if (w > h && (o == UIInterfaceOrientationPortrait || o == UIInterfaceOrientationPortraitUpsideDown)) {
         o = ([UIDevice currentDevice].orientation == UIDeviceOrientationLandscapeRight) ? UIInterfaceOrientationLandscapeLeft : UIInterfaceOrientationLandscapeRight;
     }
-    CGFloat bw = self.open ? 260.0 : 168.0, bh = self.open ? 44.0 : 32.0, off = 10.0 + bh / 2.0;
+    CGFloat bw = self.open ? 250.0 : 126.0, bh = self.open ? 42.0 : 34.0, off = 11.0 + bh / 2.0;
     self.transform = CGAffineTransformIdentity;
     self.bounds = CGRectMake(0, 0, bw, bh);
     if (o == UIInterfaceOrientationLandscapeLeft) { self.transform = CGAffineTransformMakeRotation(M_PI_2); self.center = CGPointMake(w - off, h / 2.0); }
@@ -147,8 +121,8 @@ static HUDWin *win = nil;
     [self.tmr invalidate]; self.open = YES;
     self.lbl1.text = l; self.lbl2.text = r; self.lbl2.textColor = c;
     [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.7 initialSpringVelocity:0.6 options:0 animations:^{
-        self.layer.cornerRadius = 22.0; self.icon.alpha = 0;
-        self.lbl1.frame = CGRectMake(20, 0, 160, 44); self.lbl2.frame = CGRectMake(182, 0, 58, 44);
+        self.layer.cornerRadius = 21.0; self.dot.alpha = 0;
+        self.lbl1.frame = CGRectMake(18, 0, 155, 42); self.lbl2.frame = CGRectMake(175, 0, 57, 42);
         self.lbl1.alpha = 1; self.lbl2.alpha = 1;
         [self sync];
     } completion:nil];
@@ -158,7 +132,7 @@ static HUDWin *win = nil;
 - (void)hide {
     [self.tmr invalidate]; self.open = NO;
     [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.4 options:0 animations:^{
-        self.layer.cornerRadius = 16.0; self.icon.alpha = 1;
+        self.layer.cornerRadius = 17.0; self.dot.alpha = 1;
         self.lbl1.alpha = 0; self.lbl2.alpha = 0;
         [self sync];
     } completion:nil];
