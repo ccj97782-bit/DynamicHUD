@@ -1,20 +1,27 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-@interface HUDWin : UIWindow
-@end
-@implementation HUDWin
-- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
-    UIView *v = [super hitTest:p withEvent:e];
-    return (v == self || v == self.rootViewController.view) ? nil : v;
-}
-@end
-
 @interface IslandHUD : UIView
 @property (nonatomic, strong) UILabel *lbl1, *lbl2;
 @property (nonatomic, strong) UIView *dot;
 @property (nonatomic, assign) BOOL open;
 @property (nonatomic, strong) NSTimer *tmr;
+- (void)sync;
+@end
+
+@interface HUDWin : UIWindow
+@property (nonatomic, weak) IslandHUD *hud;
+@end
+
+@implementation HUDWin
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+    UIView *v = [super hitTest:p withEvent:e];
+    return (v == self || v == self.rootViewController.view) ? nil : v;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self.hud sync];
+}
 @end
 
 static HUDWin *win = nil;
@@ -28,7 +35,7 @@ static HUDWin *win = nil;
 }
 
 + (void)boot {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (win) return;
         UIWindowScene *sc = nil;
         for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
@@ -40,8 +47,11 @@ static HUDWin *win = nil;
         win.hidden = NO;
         UIViewController *vc = [[UIViewController alloc] init];
         vc.view.backgroundColor = [UIColor clearColor];
-        [vc.view addSubview:[[IslandHUD alloc] init]];
+        IslandHUD *hud = [[IslandHUD alloc] init];
+        win.hud = hud;
+        [vc.view addSubview:hud];
         win.rootViewController = vc;
+        [hud sync];
     });
 }
 
@@ -51,7 +61,6 @@ static HUDWin *win = nil;
         self.layer.cornerRadius = 17.0;
         self.layer.masksToBounds = YES;
 
-        // Chấm tròn màu cam nhỏ nằm lệch về cạnh phải (khi xoay ngang sẽ nằm phía trên như trong ảnh Free Fire)
         self.dot = [[UIView alloc] initWithFrame:CGRectMake(92.0, 14.5, 5.0, 5.0)];
         self.dot.backgroundColor = [UIColor systemOrangeColor];
         self.dot.layer.cornerRadius = 2.5;
@@ -73,32 +82,39 @@ static HUDWin *win = nil;
         [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tap)]];
         [UIDevice currentDevice].batteryMonitoringEnabled = YES;
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(chg) name:UIDeviceBatteryStateDidChangeNotification object:nil];
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(sync) name:UIDeviceOrientationDidChangeNotification object:nil];
     }
     return self;
 }
 
-- (void)didMoveToWindow {
-    [super didMoveToWindow];
-    [self sync];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self sync]; });
-}
-
 - (void)sync {
     if (!self.window) return;
+    CGFloat w = self.window.bounds.size.width;
+    CGFloat h = self.window.bounds.size.height;
     UIInterfaceOrientation o = self.window.windowScene ? self.window.windowScene.interfaceOrientation : UIInterfaceOrientationPortrait;
-    self.window.frame = [UIScreen mainScreen].bounds;
-    CGFloat w = self.window.bounds.size.width, h = self.window.bounds.size.height;
+
+    // Đảm bảo khớp tuyệt đối với tỷ lệ khung màn hình hiện tại dù app xoay tự do
     if (w > h && (o == UIInterfaceOrientationPortrait || o == UIInterfaceOrientationPortraitUpsideDown)) {
-        o = ([UIDevice currentDevice].orientation == UIDeviceOrientationLandscapeRight) ? UIInterfaceOrientationLandscapeLeft : UIInterfaceOrientationLandscapeRight;
+        o = UIInterfaceOrientationLandscapeRight;
+    } else if (h > w && (o == UIInterfaceOrientationLandscapeLeft || o == UIInterfaceOrientationLandscapeRight)) {
+        o = UIInterfaceOrientationPortrait;
     }
+
     CGFloat bw = self.open ? 250.0 : 126.0, bh = self.open ? 42.0 : 34.0, off = 11.0 + bh / 2.0;
     self.transform = CGAffineTransformIdentity;
     self.bounds = CGRectMake(0, 0, bw, bh);
-    if (o == UIInterfaceOrientationLandscapeLeft) { self.transform = CGAffineTransformMakeRotation(M_PI_2); self.center = CGPointMake(w - off, h / 2.0); }
-    else if (o == UIInterfaceOrientationLandscapeRight) { self.transform = CGAffineTransformMakeRotation(-M_PI_2); self.center = CGPointMake(off, h / 2.0); }
-    else if (o == UIInterfaceOrientationPortraitUpsideDown) { self.transform = CGAffineTransformMakeRotation(M_PI); self.center = CGPointMake(w / 2.0, h - off); }
-    else { self.center = CGPointMake(w / 2.0, off); }
+
+    if (o == UIInterfaceOrientationLandscapeLeft) {
+        self.transform = CGAffineTransformMakeRotation(M_PI_2);
+        self.center = CGPointMake(w - off, h / 2.0);
+    } else if (o == UIInterfaceOrientationLandscapeRight) {
+        self.transform = CGAffineTransformMakeRotation(-M_PI_2);
+        self.center = CGPointMake(off, h / 2.0);
+    } else if (o == UIInterfaceOrientationPortraitUpsideDown) {
+        self.transform = CGAffineTransformMakeRotation(M_PI);
+        self.center = CGPointMake(w / 2.0, h - off);
+    } else {
+        self.center = CGPointMake(w / 2.0, off);
+    }
 }
 
 - (void)chg {
@@ -138,3 +154,4 @@ static HUDWin *win = nil;
     } completion:nil];
 }
 @end
+
