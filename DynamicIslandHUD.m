@@ -1,230 +1,166 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
+#import <objc/runtime.h>
 
-@interface PassthroughWindow : UIWindow
-@end
-
-@implementation PassthroughWindow
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *hitView = [super hitTest:point withEvent:event];
-    if (hitView == self || hitView == self.rootViewController.view) {
-        return nil;
+static UIEdgeInsets (*orig_safeArea)(id, SEL);
+static UIEdgeInsets hook_safeArea(UIViewController *self, SEL _cmd) {
+    UIEdgeInsets s = orig_safeArea(self, _cmd);
+    if (self.view.window && ![NSStringFromClass([self.view.window class]) isEqualToString:@"HUDWin"]) {
+        if (self.view.bounds.size.width > self.view.bounds.size.height) {
+            if (s.left < 14.0) s.left = 14.0;
+            if (s.right < 14.0) s.right = 14.0;
+        } else if (s.top < 12.0) s.top = 12.0;
     }
-    return hitView;
+    return s;
+}
+
+@interface HUDWin : UIWindow
+@end
+@implementation HUDWin
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+    UIView *v = [super hitTest:p withEvent:e];
+    return (v == self || v == self.rootViewController.view) ? nil : v;
 }
 @end
 
-@interface RealDynamicIsland : UIView
-@property (nonatomic, strong) UILabel *titleLabel;
-@property (nonatomic, strong) UILabel *rightLabel;
-@property (nonatomic, strong) UIImageView *hotspotIcon;
-@property (nonatomic, assign) BOOL isExpanded;
-@property (nonatomic, strong) NSTimer *collapseTimer;
+@interface IslandHUD : UIView
+@property (nonatomic, strong) UILabel *lbl1, *lbl2;
+@property (nonatomic, strong) UIImageView *icon;
+@property (nonatomic, assign) BOOL open;
+@property (nonatomic, strong) NSTimer *tmr;
 @end
 
-@implementation RealDynamicIsland
+static HUDWin *win = nil;
+
+@implementation IslandHUD
++ (void)load {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        Method m = class_getInstanceMethod([UIViewController class], @selector(additionalSafeAreaInsets));
+        if (m) {
+            orig_safeArea = (UIEdgeInsets (*)(id, SEL))method_getImplementation(m);
+            method_setImplementation(m, (IMP)hook_safeArea);
+        }
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(boot) name:UIApplicationDidBecomeActiveNotification object:nil];
+    });
+}
+
++ (void)boot {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (win) return;
+        UIWindowScene *sc = nil;
+        for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+            if (s.activationState == UISceneActivationStateForegroundActive && [s isKindOfClass:[UIWindowScene class]]) { sc = (UIWindowScene *)s; break; }
+        }
+        win = sc ? [[HUDWin alloc] initWithWindowScene:sc] : [[HUDWin alloc] initWithFrame:[UIScreen mainScreen].bounds];
+        win.windowLevel = UIWindowLevelAlert - 1;
+        win.backgroundColor = [UIColor clearColor];
+        win.hidden = NO;
+        UIViewController *vc = [[UIViewController alloc] init];
+        vc.view.backgroundColor = [UIColor clearColor];
+        [vc.view addSubview:[[IslandHUD alloc] init]];
+        win.rootViewController = vc;
+    });
+}
 
 - (instancetype)init {
-    CGFloat width = 156.0;
-    CGFloat height = 37.33;
-    self = [super initWithFrame:CGRectMake(0, 0, width, height)];
-    if (self) {
+    if (self = [super initWithFrame:CGRectMake(0, 0, 168.0, 32.0)]) {
         self.backgroundColor = [UIColor blackColor];
-        self.layer.cornerRadius = height / 2.0;
-        self.layer.masksToBounds = YES;
-        self.isExpanded = NO;
+        self.layer.cornerRadius = 16.0;
+        UIColor *g = [UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0];
+        self.layer.borderWidth = 0.85;
+        self.layer.borderColor = [g colorWithAlphaComponent:0.65].CGColor;
+        self.layer.shadowColor = g.CGColor;
+        self.layer.shadowOffset = CGSizeZero;
+        self.layer.shadowRadius = 4.5;
+        self.layer.shadowOpacity = 0.55;
 
-        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:15.0 weight:UIImageSymbolWeightBold];
-        UIImage *linkImg = [UIImage systemImageNamed:@"personalhotspot" withConfiguration:config];
-        if (!linkImg) {
-            linkImg = [UIImage systemImageNamed:@"link" withConfiguration:config];
-        }
-        self.hotspotIcon = [[UIImageView alloc] initWithImage:linkImg];
-        self.hotspotIcon.tintColor = [UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0];
-        self.hotspotIcon.contentMode = UIViewContentModeScaleAspectFit;
-        self.hotspotIcon.frame = CGRectMake(13.0, (height - 20.0) / 2.0, 22.0, 20.0);
-        [self addSubview:self.hotspotIcon];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:14.0 weight:UIImageSymbolWeightBold];
+        UIImage *img = [UIImage systemImageNamed:@"personalhotspot" withConfiguration:cfg] ?: [UIImage systemImageNamed:@"link" withConfiguration:cfg];
+        self.icon = [[UIImageView alloc] initWithImage:img];
+        self.icon.tintColor = g;
+        self.icon.contentMode = UIViewContentModeScaleAspectFit;
+        self.icon.frame = CGRectMake(12.0, 7.0, 20.0, 18.0);
+        [self addSubview:self.icon];
 
-        self.titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        self.titleLabel.textColor = [UIColor whiteColor];
-        self.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
-        self.titleLabel.alpha = 0.0;
-        [self addSubview:self.titleLabel];
+        self.lbl1 = [[UILabel alloc] init];
+        self.lbl1.textColor = [UIColor whiteColor];
+        self.lbl1.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+        self.lbl1.alpha = 0;
+        [self addSubview:self.lbl1];
 
-        self.rightLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        self.rightLabel.textColor = [UIColor systemGreenColor];
-        self.rightLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
-        self.rightLabel.textAlignment = NSTextAlignmentRight;
-        self.rightLabel.alpha = 0.0;
-        [self addSubview:self.rightLabel];
+        self.lbl2 = [[UILabel alloc] init];
+        self.lbl2.textColor = g;
+        self.lbl2.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
+        self.lbl2.textAlignment = NSTextAlignmentRight;
+        self.lbl2.alpha = 0;
+        [self addSubview:self.lbl2];
 
-        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleTap)];
-        [self addGestureRecognizer:tap];
-
+        [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tap)]];
         [UIDevice currentDevice].batteryMonitoringEnabled = YES;
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(batteryChanged) name:UIDeviceBatteryStateDidChangeNotification object:nil];
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(scheduleSync) name:UIDeviceOrientationDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(chg) name:UIDeviceBatteryStateDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(sync) name:UIDeviceOrientationDidChangeNotification object:nil];
     }
     return self;
 }
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    [self syncPhysicalNotchPosition];
-    [self scheduleSync];
+    [self sync];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self sync]; });
 }
 
-- (void)scheduleSync {
-    [self syncPhysicalNotchPosition];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self syncPhysicalNotchPosition];
-    });
-}
-
-- (void)syncPhysicalNotchPosition {
+- (void)sync {
     if (!self.window) return;
-    UIWindowScene *scene = self.window.windowScene;
-    UIInterfaceOrientation orientation = scene ? scene.interfaceOrientation : UIInterfaceOrientationPortrait;
-
+    UIInterfaceOrientation o = self.window.windowScene ? self.window.windowScene.interfaceOrientation : UIInterfaceOrientationPortrait;
     self.window.frame = [UIScreen mainScreen].bounds;
-    CGFloat screenW = self.window.bounds.size.width;
-    CGFloat screenH = self.window.bounds.size.height;
-
-    if (screenW > screenH && (orientation == UIInterfaceOrientationPortrait || orientation == UIInterfaceOrientationPortraitUpsideDown)) {
-        UIDeviceOrientation devOri = [UIDevice currentDevice].orientation;
-        orientation = (devOri == UIDeviceOrientationLandscapeRight) ? UIInterfaceOrientationLandscapeLeft : UIInterfaceOrientationLandscapeRight;
+    CGFloat w = self.window.bounds.size.width, h = self.window.bounds.size.height;
+    if (w > h && (o == UIInterfaceOrientationPortrait || o == UIInterfaceOrientationPortraitUpsideDown)) {
+        o = ([UIDevice currentDevice].orientation == UIDeviceOrientationLandscapeRight) ? UIInterfaceOrientationLandscapeLeft : UIInterfaceOrientationLandscapeRight;
     }
-
-    CGFloat width = self.isExpanded ? 260.0 : 156.0;
-    CGFloat height = self.isExpanded ? 46.0 : 37.33;
-    CGFloat notchOffset = 11.33 + height / 2.0;
-
+    CGFloat bw = self.open ? 260.0 : 168.0, bh = self.open ? 44.0 : 32.0, off = 10.0 + bh / 2.0;
     self.transform = CGAffineTransformIdentity;
-    self.bounds = CGRectMake(0, 0, width, height);
-
-    if (orientation == UIInterfaceOrientationLandscapeLeft) {
-        self.transform = CGAffineTransformMakeRotation(M_PI_2);
-        self.center = CGPointMake(screenW - notchOffset, screenH / 2.0);
-    } else if (orientation == UIInterfaceOrientationLandscapeRight) {
-        self.transform = CGAffineTransformMakeRotation(-M_PI_2);
-        self.center = CGPointMake(notchOffset, screenH / 2.0);
-    } else if (orientation == UIInterfaceOrientationPortraitUpsideDown) {
-        self.transform = CGAffineTransformMakeRotation(M_PI);
-        self.center = CGPointMake(screenW / 2.0, screenH - notchOffset);
-    } else {
-        self.center = CGPointMake(screenW / 2.0, notchOffset);
-    }
+    self.bounds = CGRectMake(0, 0, bw, bh);
+    if (o == UIInterfaceOrientationLandscapeLeft) { self.transform = CGAffineTransformMakeRotation(M_PI_2); self.center = CGPointMake(w - off, h / 2.0); }
+    else if (o == UIInterfaceOrientationLandscapeRight) { self.transform = CGAffineTransformMakeRotation(-M_PI_2); self.center = CGPointMake(off, h / 2.0); }
+    else if (o == UIInterfaceOrientationPortraitUpsideDown) { self.transform = CGAffineTransformMakeRotation(M_PI); self.center = CGPointMake(w / 2.0, h - off); }
+    else { self.center = CGPointMake(w / 2.0, off); }
 }
 
-- (void)batteryChanged {
+- (void)chg {
     if ([UIDevice currentDevice].batteryState == UIDeviceBatteryStateCharging) {
-        float bat = [UIDevice currentDevice].batteryLevel * 100;
-        int batInt = (bat < 0) ? 100 : (int)bat;
-        [self expandWithTitle:@"Đang sạc" rightText:[NSString stringWithFormat:@"%d%% ⚡", batInt] color:[UIColor systemGreenColor] autoCollapse:3.5];
+        int b = (int)([UIDevice currentDevice].batteryLevel * 100);
+        [self show:@"Đang sạc" r:[NSString stringWithFormat:@"%d%% ⚡", b < 0 ? 100 : b] c:[UIColor systemGreenColor]];
     }
 }
 
-- (void)handleTap {
-    if (self.isExpanded) {
-        [self collapse];
-    } else {
-        NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
-        [formatter setDateFormat:@"HH:mm"];
-        NSString *timeStr = [formatter stringFromDate:[NSDate date]];
-
-        float bat = [UIDevice currentDevice].batteryLevel * 100;
-        int batInt = (bat < 0) ? 100 : (int)bat;
-
-        MPMediaItem *nowPlaying = [[MPMusicPlayerController systemMusicPlayer] nowPlayingItem];
-        NSString *leftText = nowPlaying.title.length > 0 ? [NSString stringWithFormat:@"🎵 %@", nowPlaying.title] : [NSString stringWithFormat:@"🕒 %@", timeStr];
-        NSString *rightText = [NSString stringWithFormat:@"%d%%", batInt];
-
-        [self expandWithTitle:leftText rightText:rightText color:[UIColor whiteColor] autoCollapse:4.0];
-    }
+- (void)tap {
+    if (self.open) { [self hide]; return; }
+    NSDateFormatter *f = [[NSDateFormatter alloc] init]; [f setDateFormat:@"HH:mm"];
+    int b = (int)([UIDevice currentDevice].batteryLevel * 100);
+    MPMediaItem *m = [[MPMusicPlayerController systemMusicPlayer] nowPlayingItem];
+    NSString *l = m.title.length > 0 ? [NSString stringWithFormat:@"🎵 %@", m.title] : [NSString stringWithFormat:@"🕒 %@", [f stringFromDate:[NSDate date]]];
+    [self show:l r:[NSString stringWithFormat:@"%d%%", b < 0 ? 100 : b] c:[UIColor whiteColor]];
 }
 
-- (void)expandWithTitle:(NSString *)title rightText:(NSString *)rightText color:(UIColor *)color autoCollapse:(NSTimeInterval)delay {
-    [self.collapseTimer invalidate];
-    self.isExpanded = YES;
-
-    CGFloat newWidth = 260.0;
-    CGFloat newHeight = 46.0;
-
-    self.titleLabel.text = title;
-    self.rightLabel.text = rightText;
-    self.rightLabel.textColor = color;
-
-    [UIView animateWithDuration:0.42 delay:0 usingSpringWithDamping:0.68 initialSpringVelocity:0.6 options:0 animations:^{
-        self.bounds = CGRectMake(0, 0, newWidth, newHeight);
-        self.layer.cornerRadius = newHeight / 2.0;
-        self.hotspotIcon.alpha = 0.0;
-
-        self.titleLabel.frame = CGRectMake(20.0, 0, 160.0, newHeight);
-        self.rightLabel.frame = CGRectMake(newWidth - 78.0, 0, 58.0, newHeight);
-        self.titleLabel.alpha = 1.0;
-        self.rightLabel.alpha = 1.0;
-        [self syncPhysicalNotchPosition];
+- (void)show:(NSString *)l r:(NSString *)r c:(UIColor *)c {
+    [self.tmr invalidate]; self.open = YES;
+    self.lbl1.text = l; self.lbl2.text = r; self.lbl2.textColor = c;
+    [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.7 initialSpringVelocity:0.6 options:0 animations:^{
+        self.layer.cornerRadius = 22.0; self.icon.alpha = 0;
+        self.lbl1.frame = CGRectMake(20, 0, 160, 44); self.lbl2.frame = CGRectMake(182, 0, 58, 44);
+        self.lbl1.alpha = 1; self.lbl2.alpha = 1;
+        [self sync];
     } completion:nil];
-
-    if (delay > 0) {
-        self.collapseTimer = [NSTimer scheduledTimerWithTimeInterval:delay target:self selector:@selector(collapse) userInfo:nil repeats:NO];
-    }
+    self.tmr = [NSTimer scheduledTimerWithTimeInterval:3.5 target:self selector:@selector(hide) userInfo:nil repeats:NO];
 }
 
-- (void)collapse {
-    [self.collapseTimer invalidate];
-    self.isExpanded = NO;
-
-    CGFloat width = 156.0;
-    CGFloat height = 37.33;
-
+- (void)hide {
+    [self.tmr invalidate]; self.open = NO;
     [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.4 options:0 animations:^{
-        self.bounds = CGRectMake(0, 0, width, height);
-        self.layer.cornerRadius = height / 2.0;
-        self.hotspotIcon.frame = CGRectMake(13.0, (height - 20.0) / 2.0, 22.0, 20.0);
-        self.hotspotIcon.alpha = 1.0;
-        self.titleLabel.alpha = 0.0;
-        self.rightLabel.alpha = 0.0;
-        [self syncPhysicalNotchPosition];
+        self.layer.cornerRadius = 16.0; self.icon.alpha = 1;
+        self.lbl1.alpha = 0; self.lbl2.alpha = 0;
+        [self sync];
     } completion:nil];
 }
-
 @end
-
-static PassthroughWindow *hudWindow = nil;
-
-static void setupDynamicIsland(void) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (hudWindow) return;
-        UIWindowScene *activeScene = nil;
-        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
-                activeScene = (UIWindowScene *)scene;
-                break;
-            }
-        }
-        if (activeScene) {
-            hudWindow = [[PassthroughWindow alloc] initWithWindowScene:activeScene];
-        } else {
-            hudWindow = [[PassthroughWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-        }
-        hudWindow.windowLevel = UIWindowLevelAlert - 1;
-        hudWindow.backgroundColor = [UIColor clearColor];
-        hudWindow.hidden = NO;
-
-        UIViewController *vc = [[UIViewController alloc] init];
-        vc.view.backgroundColor = [UIColor clearColor];
-        RealDynamicIsland *island = [[RealDynamicIsland alloc] init];
-        [vc.view addSubview:island];
-
-        hudWindow.rootViewController = vc;
-    });
-}
-
-static void onAppActive(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
-    setupDynamicIsland();
-}
-
-__attribute__((constructor)) static void initialize(void) {
-    CFNotificationCenterAddObserver(CFNotificationCenterGetLocalCenter(), NULL, onAppActive, (CFStringRef)UIApplicationDidBecomeActiveNotification, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-}
