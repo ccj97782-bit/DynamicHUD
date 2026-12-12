@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <objc/message.h>
 
 @interface HUDVC : UIViewController
 @end
@@ -36,6 +37,33 @@
 
 static HUDWin *win = nil;
 
+static void sendTouch(CGPoint pt, UITouchPhase ph) {
+    UIWindow *tw = nil;
+    for (UIWindowScene *s in [UIApplication sharedApplication].connectedScenes)
+        if ([s isKindOfClass:[UIWindowScene class]])
+            for (UIWindow *w in s.windows)
+                if (![w isKindOfClass:NSClassFromString(@"HUDWin")] && !w.hidden && w.alpha > 0) { tw = w; break; }
+    if (!tw) return;
+    UIView *hv = [tw hitTest:pt withEvent:nil] ?: tw;
+    static UITouch *t = nil;
+    if (ph == UITouchPhaseBegan) {
+        t = [[UITouch alloc] init];
+        ((void (*)(id, SEL, id))objc_msgSend)(t, NSSelectorFromString(@"setWindow:"), tw);
+        ((void (*)(id, SEL, id))objc_msgSend)(t, NSSelectorFromString(@"setView:"), hv);
+        ((void (*)(id, SEL, NSUInteger))objc_msgSend)(t, NSSelectorFromString(@"setTapCount:"), 1);
+        ((void (*)(id, SEL, CGPoint, BOOL))objc_msgSend)(t, NSSelectorFromString(@"_setLocationInWindow:resetPrevious:"), pt, YES);
+    }
+    if (!t) return;
+    ((void (*)(id, SEL, NSTimeInterval))objc_msgSend)(t, NSSelectorFromString(@"setTimestamp:"), [[NSProcessInfo processInfo] systemUptime]);
+    ((void (*)(id, SEL, UITouchPhase))objc_msgSend)(t, NSSelectorFromString(@"setPhase:"), ph);
+    UIEvent *ev = ((id (*)(id, SEL))objc_msgSend)([UIApplication sharedApplication], NSSelectorFromString(@"_touchesEvent"));
+    if (ev) {
+        ((void (*)(id, SEL))objc_msgSend)(ev, NSSelectorFromString(@"_clearTouches"));
+        ((void (*)(id, SEL, id, BOOL))objc_msgSend)(ev, NSSelectorFromString(@"_addTouch:forDelayedDelivery:"), t, NO);
+        [[UIApplication sharedApplication] sendEvent:ev];
+    }
+}
+
 @implementation IslandHUD
 + (void)load {
     static dispatch_once_t once;
@@ -49,37 +77,25 @@ static HUDWin *win = nil;
         for (UIScene *s in [UIApplication sharedApplication].connectedScenes)
             if (s.activationState == UISceneActivationStateForegroundActive && [s isKindOfClass:[UIWindowScene class]]) { sc = (UIWindowScene *)s; break; }
         win = sc ? [[HUDWin alloc] initWithWindowScene:sc] : [[HUDWin alloc] initWithFrame:[UIScreen mainScreen].bounds];
-        win.windowLevel = UIWindowLevelAlert - 1;
-        win.backgroundColor = [UIColor clearColor];
-        win.hidden = NO;
-        HUDVC *vc = [[HUDVC alloc] init];
-        vc.view.backgroundColor = [UIColor clearColor];
-        IslandHUD *hud = [[IslandHUD alloc] init];
-        win.hud = hud;
-        [vc.view addSubview:hud];
+        win.windowLevel = UIWindowLevelAlert - 1; win.backgroundColor = [UIColor clearColor]; win.hidden = NO;
+        HUDVC *vc = [[HUDVC alloc] init]; vc.view.backgroundColor = [UIColor clearColor];
+        IslandHUD *hud = [[IslandHUD alloc] init]; win.hud = hud; [vc.view addSubview:hud];
 
         UIView *t = [[UIView alloc] initWithFrame:CGRectMake(160, 260, 44, 44)];
         t.backgroundColor = [[UIColor systemGreenColor] colorWithAlphaComponent:0.25];
-        t.layer.cornerRadius = 22.0; t.layer.borderWidth = 2.0; t.layer.borderColor = [UIColor systemGreenColor].CGColor;
-        t.hidden = YES;
-        UILabel *c = [[UILabel alloc] initWithFrame:t.bounds];
-        c.text = @"🎯"; c.textAlignment = NSTextAlignmentCenter; c.font = [UIFont systemFontOfSize:18];
-        [t addSubview:c];
-        [t addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:hud action:@selector(drag:)]];
-        hud.tgt = t;
-        [vc.view addSubview:t];
-        win.rootViewController = vc;
-        [hud sync];
+        t.layer.cornerRadius = 22.0; t.layer.borderWidth = 2.0; t.layer.borderColor = [UIColor systemGreenColor].CGColor; t.hidden = YES;
+        UILabel *c = [[UILabel alloc] initWithFrame:t.bounds]; c.text = @"🎯"; c.textAlignment = NSTextAlignmentCenter; c.font = [UIFont systemFontOfSize:18];
+        [t addSubview:c]; [t addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:hud action:@selector(drag:)]];
+        hud.tgt = t; [vc.view addSubview:t];
+        win.rootViewController = vc; [hud sync];
     });
 }
 
 - (instancetype)init {
     if (self = [super initWithFrame:CGRectMake(0, 0, 126, 34)]) {
-        self.backgroundColor = [UIColor blackColor];
-        self.layer.cornerRadius = 17.0; self.layer.masksToBounds = YES;
+        self.backgroundColor = [UIColor blackColor]; self.layer.cornerRadius = 17.0; self.layer.masksToBounds = YES;
         self.dot = [[UIView alloc] initWithFrame:CGRectMake(92, 14.5, 5, 5)];
-        self.dot.backgroundColor = [UIColor systemOrangeColor]; self.dot.layer.cornerRadius = 2.5;
-        [self addSubview:self.dot];
+        self.dot.backgroundColor = [UIColor systemOrangeColor]; self.dot.layer.cornerRadius = 2.5; [self addSubview:self.dot];
         self.bPlay = [self btn:@"▶" bg:[UIColor systemGreenColor] act:@selector(toggle)];
         self.bSpd = [self btn:@"5x/s" bg:[UIColor darkGrayColor] act:@selector(nextSpd)];
         self.bCls = [self btn:@"✕" bg:[UIColor systemRedColor] act:@selector(hide)];
@@ -93,8 +109,7 @@ static HUDWin *win = nil;
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:t forState:UIControlStateNormal]; [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     b.titleLabel.font = [UIFont boldSystemFontOfSize:13]; b.backgroundColor = c; b.layer.cornerRadius = 14; b.alpha = 0;
-    [b addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
-    [self addSubview:b]; return b;
+    [b addTarget:self action:s forControlEvents:UIControlEventTouchUpInside]; [self addSubview:b]; return b;
 }
 
 - (void)drag:(UIPanGestureRecognizer *)g {
@@ -109,8 +124,7 @@ static HUDWin *win = nil;
     [UIView animateWithDuration:0.35 animations:^{
         self.layer.cornerRadius = 22; self.dot.alpha = 0;
         self.bPlay.frame = CGRectMake(12, 8, 56, 28); self.bSpd.frame = CGRectMake(74, 8, 66, 28); self.bCls.frame = CGRectMake(146, 8, 46, 28);
-        self.bPlay.alpha = 1; self.bSpd.alpha = 1; self.bCls.alpha = 1;
-        [self sync];
+        self.bPlay.alpha = 1; self.bSpd.alpha = 1; self.bCls.alpha = 1; [self sync];
     }];
 }
 
@@ -118,15 +132,13 @@ static HUDWin *win = nil;
     self.open = NO; if (!self.run) self.tgt.hidden = YES;
     [UIView animateWithDuration:0.35 animations:^{
         self.layer.cornerRadius = 17; self.dot.alpha = 1;
-        self.bPlay.alpha = 0; self.bSpd.alpha = 0; self.bCls.alpha = 0;
-        [self sync];
+        self.bPlay.alpha = 0; self.bSpd.alpha = 0; self.bCls.alpha = 0; [self sync];
     }];
 }
 
 - (void)nextSpd {
     NSArray *l = @[@"1x/s", @"5x/s", @"10x/s", @"20x/s"];
-    self.spd = (self.spd + 1) % 4;
-    [self.bSpd setTitle:l[self.spd] forState:UIControlStateNormal];
+    self.spd = (self.spd + 1) % 4; [self.bSpd setTitle:l[self.spd] forState:UIControlStateNormal];
     if (self.run) { [self stop]; [self start]; }
 }
 
@@ -149,20 +161,8 @@ static HUDWin *win = nil;
 
 - (void)click {
     CGPoint pt = [self.superview convertPoint:self.tgt.center toView:nil];
-    for (UIWindowScene *s in [UIApplication sharedApplication].connectedScenes)
-        if ([s isKindOfClass:[UIWindowScene class]])
-            for (UIWindow *w in s.windows)
-                if (![w isKindOfClass:NSClassFromString(@"HUDWin")] && !w.hidden && w.alpha > 0) {
-                    UIView *h = [w hitTest:pt withEvent:nil];
-                    if ([h isKindOfClass:[UIControl class]]) [(UIControl *)h sendActionsForControlEvents:UIControlEventTouchUpInside];
-                    else if (h) for (UIGestureRecognizer *g in h.gestureRecognizers)
-                        if ([g isKindOfClass:[UITapGestureRecognizer class]] && g.enabled && [g respondsToSelector:NSSelectorFromString(@"_sendActionWithEvent:")]) {
-                            #pragma clang diagnostic push
-                            #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-                            [g performSelector:NSSelectorFromString(@"_sendActionWithEvent:") withObject:nil];
-                            #pragma clang diagnostic pop
-                        }
-                }
+    sendTouch(pt, UITouchPhaseBegan);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.02 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sendTouch(pt, UITouchPhaseEnded); });
 }
 
 - (void)sync {
